@@ -15,10 +15,10 @@
 // supers and mcws. The format is locked into the season when the field is
 // announced.
 
-import { blankGame, DAY_ORDER } from './schedule.js?v=20261123152841';
-import { sameConf, records, rpi, rating, indexName, usesNpi, confStandings, conferences, isFinal, winnerOf, loserOf, isTie, resultFor, regularSeasonDone, regSeasonChamp, regSeasonChamps, quadrants } from './standings.js?v=20261123152841';
-import { generatePoll } from './polls.js?v=20261123152841';
-import { hashStr } from './util.js?v=20261123152841';
+import { blankGame, DAY_ORDER } from './schedule.js?v=20261201191054';
+import { sameConf, records, rpi, rating, indexName, usesNpi, confStandings, conferences, isFinal, winnerOf, loserOf, isTie, resultFor, regularSeasonDone, regSeasonChamp, regSeasonChamps, quadrants, kpi, usesKpi } from './standings.js?v=20261201191054';
+import { generatePoll } from './polls.js?v=20261201191054';
+import { hashStr } from './util.js?v=20261201191054';
 
 // ---------- tournament format ----------
 
@@ -725,14 +725,17 @@ export function gameVenue(season, g) {
 // even does the next tier decide. Tier 1 decides most comparisons.
 export const COMMITTEE_TIERS = [
   { name: 'Tier 1', items: [['rpi', 'RPI'], ['q1w', 'Q1 wins'], ['q4l', 'Q4 losses']] },
-  { name: 'Tier 2', items: [['sos', 'Strength of schedule'], ['h2h', 'Head-to-head'], ['q2w', 'Q2 wins'], ['wl', 'Overall W-L']] },
+  { name: 'Tier 2', items: [['sos', 'Strength of schedule'], ['kpi', 'KPI'], ['h2h', 'Head-to-head'], ['q2w', 'Q2 wins'], ['wl', 'Overall W-L']] },
   { name: 'Tier 3', items: [['aq', 'Automatic bid'], ['reg', 'Regular-season conference title'], ['q3l', 'Q3 losses'], ['q1p', 'Q1 win %'], ['q2p', 'Q2 win %'], ['q12p', 'Q1 + Q2 win %']] },
 ];
-export const COMMITTEE_SHORT = { rpi: 'RPI', q1w: 'Q1 W', q4l: 'Q4 L', sos: 'SOS', h2h: 'H2H', q2w: 'Q2 W', wl: 'W-L', aq: 'AQ', reg: 'Reg. title', q3l: 'Q3 L', q1p: 'Q1 %', q2p: 'Q2 %', q12p: 'Q1+Q2 %' };
+export const COMMITTEE_SHORT = { rpi: 'RPI', kpi: 'KPI', q1w: 'Q1 W', q4l: 'Q4 L', sos: 'SOS', h2h: 'H2H', q2w: 'Q2 W', wl: 'W-L', aq: 'AQ', reg: 'Reg. title', q3l: 'Q3 L', q1p: 'Q1 %', q2p: 'Q2 %', q12p: 'Q1+Q2 %' };
 
 // Everything the committee looks at, gathered once for a season.
 export function committeeSheet(season) {
   const r = rating(season), Q = quadrants(season, r), recs = records(season);
+  // The KPI is a Tier 2 criterion (the owner's ask, Nov. 2026), unless it's
+  // already the index in Tier 1.
+  const K = usesKpi(season) ? null : kpi(season);
   const autos = new Set(Object.values(autoBids(season)).filter(Boolean));
   const regDone = season.games.some(g => g.type === 'regular') && season.games.filter(g => g.type === 'regular').every(isFinal);
   const reg = new Set(regDone ? conferences(season).flatMap(c => regSeasonChamps(season, c)) : []);
@@ -744,7 +747,7 @@ export function committeeSheet(season) {
   for (const t of Object.keys(season.teams)) {
     const q = Q[t].rec;
     stat[t] = {
-      rpiRank: r[t]?.rank ?? 999, rpi: r[t]?.rpi ?? 0, sos: r[t]?.sosRank ?? 999,
+      rpiRank: r[t]?.rank ?? 999, rpi: r[t]?.rpi ?? 0, sos: r[t]?.sosRank ?? 999, kpiRank: K ? K[t]?.rank ?? 999 : null,
       q1w: q[0].w, q2w: q[1].w, q3l: q[2].l, q4l: q[3].l,
       q1p: pct(q[0].w, q[0].l, q[0].t), q2p: pct(q[1].w, q[1].l, q[1].t), q12p: pct(q[0].w + q[1].w, q[0].l + q[1].l, q[0].t + q[1].t),
       wl: pct(recs[t]?.w || 0, recs[t]?.l || 0, recs[t]?.t || 0), aq: autos.has(t), reg: reg.has(t),
@@ -761,6 +764,7 @@ function criterion(sheet, k, a, b) {
   switch (k) {
     case 'rpi': return sgn(B.rpiRank - A.rpiRank);
     case 'sos': return sgn(B.sos - A.sos);
+    case 'kpi': return A.kpiRank == null || B.kpiRank == null ? 0 : sgn(B.kpiRank - A.kpiRank);
     case 'q1w': case 'q2w': return sgn(A[k] - B[k]);
     case 'q3l': case 'q4l': return sgn(B[k] - A[k]);
     case 'h2h': return sgn((sheet.h2h[`${a}|${b}`] || 0) - (sheet.h2h[`${b}|${a}`] || 0));

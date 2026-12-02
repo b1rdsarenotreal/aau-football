@@ -291,3 +291,50 @@ check('saved leagues load', () => {
 });
 
 console.log(`${n} checks passed in ${Date.now() - t0} ms`);
+
+// Recruiting, the transfer portal, the coaching shortlist, past classes and
+// the KPI (from MCS Dynasty, Nov. 2026).
+{ const LG = await import('../js/league.js'), RC = await import('../js/recruiting.js'), ST = await import('../js/standings.js');
+  const Lr = LG.newLeague(), y0 = Lr.currentYear, s0 = Lr.seasons[y0];
+  const n0 = Object.keys(s0.teams).length;
+  assert.ok(Object.values(s0.teams).every(t => t.units?.length === 4 && t.units.every(u => u.kind === 'class' && u.rank)), 'a new dynasty starts with four ranked classes on every team');
+  assert.deepEqual(Object.values(s0.teams).map(t => t.units.find(u => u.year === y0).rank).sort((a, b) => a - b), Array.from({ length: n0 }, (_, i) => i + 1));
+  LG.simGames(s0, undefined, { autoLock: true });
+  assert.equal(s0.phase, 'complete');
+  // The KPI: every game -1 to +1, averaged; a Rankings tab and a Settings option.
+  const K = ST.kpi(s0);
+  const played = Object.keys(s0.teams).filter(t => K[t].games);
+  assert.ok(played.length === n0 && played.every(t => K[t].kpi >= -1 && K[t].kpi <= 1 && K[t].best >= K[t].worst));
+  const top = played.find(t => K[t].rank === 1), bottom = played.find(t => K[t].rank === n0);
+  assert.ok(K[top].kpi > 0.2 && K[bottom].kpi < 0, `KPI spreads teams out (${K[top].kpi.toFixed(3)} to ${K[bottom].kpi.toFixed(3)})`);
+  const was = s0.settings.index;
+  s0.settings.index = 'kpi';
+  assert.equal(ST.indexName(s0), 'KPI');
+  assert.equal(ST.rating(s0)[top].rank, 1);
+  s0.settings.index = was;
+  { const PS = await import('../js/postseason.js'); assert.equal(PS.committeeSheet(s0).stat[top].kpiRank, 1); assert.ok(PS.COMMITTEE_TIERS[1].items.some(([k]) => k === 'kpi'), 'the KPI is a Tier 2 criterion'); }
+  // The offseason: classes, the portal and development on top.
+  const d = LG.beginOffseason(Lr);
+  assert.ok(d.plan && Object.keys(d.plan.classes).length === n0, 'every team signs a class');
+  assert.ok(Object.values(d.teams).every(t => t.dev.recruit && Math.abs(t.dev.recruit.total) <= 30));
+  const vac = Object.keys(d.teams).sort()[0];
+  d.teams[vac].coachId = null;
+  const sl = LG.coachShortlist(Lr, vac);
+  assert.ok(sl.length >= 3 && sl.some(c => c.kind === 'unnamed'), 'an open job gets a shortlist');
+  const cand = sl.find(c => c.kind === 'unnamed'), id = LG.hireUnnamed(Lr, vac, cand, 'Pat Example');
+  assert.equal(d.teams[vac].coachId, id);
+  assert.equal(LG.prestigeOf(Lr, LG.coachResumes(Lr), id), cand.prestige, 'an unnamed hire starts at their pedigree');
+  const s1 = LG.startNextSeason(Lr);
+  assert.ok(Object.values(s1.teams).every(t => t.units.some(u => u.year === y0 + 1 && u.kind === 'class') && t.units.every(u => RC.lastYear(u) >= y0 + 1)), 'the new class in, the seniors out');
+  assert.ok(s1.recruiting?.classes && Array.isArray(s1.recruiting.portal));
+  assert.ok(s1.recruiting.portal.every(e => e.reason && e.to), 'each season keeps its portal moves');
+  // An older save gets its past classes, ranked, from the season before.
+  const old = JSON.parse(JSON.stringify(Lr));
+  for (const se of Object.values(old.seasons)) { delete se.recruiting; for (const t of Object.values(se.teams)) delete t.units; }
+  delete old.recruitVersion;
+  LG.migrateLeague(old);
+  for (const se of Object.values(old.seasons)) assert.ok(Object.values(se.teams).every(t => t.units?.length >= 4) && se.recruiting?.past);
+  const c1 = Object.values(old.seasons[y0 + 1].teams).map(t => t.units.find(u => u.year === y0 + 1));
+  assert.ok(c1.every(u => u && !u.legacy && u.rank >= 1), 'later classes come from the season before');
+  console.log(`  recruiting ok: KPI ${top} ${K[top].kpi.toFixed(3)}, ${d.plan.entries.filter(e => e.to).length} transfers`);
+}

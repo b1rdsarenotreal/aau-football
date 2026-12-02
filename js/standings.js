@@ -1,8 +1,8 @@
 // Records, conference standings with tiebreakers, the RPI, the NPI and (in
 // js/bcs.js) the BCS standings.
 
-import { pct, hashStr } from './util.js?v=20261123152841';
-import { bcs } from './bcs.js?v=20261123152841';
+import { pct, hashStr } from './util.js?v=20261201191054';
+import { bcs } from './bcs.js?v=20261201191054';
 
 export const isFinal = g => g.final && g.homeR != null && g.awayR != null;
 // Lacrosse has no ties: a game tied after 60 minutes goes to sudden-victory
@@ -108,9 +108,52 @@ export function rpi(season, filter = null) {
 // for it), with `rank` and `sosRank`.
 export const usesNpi = season => season?.settings?.index === 'npi';
 export const usesBcs = season => (season?.settings?.index ?? 'bcs') === 'bcs';
-export const indexName = season => (usesBcs(season) ? 'BCS' : usesNpi(season) ? 'NPI' : 'RPI');
+export const indexName = season => (usesBcs(season) ? 'BCS' : usesNpi(season) ? 'NPI' : usesKpi(season) ? 'KPI' : 'RPI');
 export function rating(season, filter = null) {
-  return usesBcs(season) ? bcs(season, filter) : usesNpi(season) ? npi(season, filter) : rpi(season, filter);
+  return usesBcs(season) ? bcs(season, filter) : usesNpi(season) ? npi(season, filter) : usesKpi(season) ? kpi(season, filter) : rpi(season, filter);
+}
+
+// The KPI (Kevin Pauga Index; the owner's ask, Nov. 2026): every game is
+// worth -1 to +1 by how good the opponent is, where it was played and the
+// margin, and a team's KPI is the average. A win is worth 0.25 to 0.85 (more
+// against a better opponent), a loss -0.25 to -0.85 (worse against a weaker
+// one), a tie in between; an away result counts 0.05 better and a home one
+// 0.05 worse; the margin adds up to 0.1 either way (tanh over KPI_MARGIN, so
+// a blowout doesn't count much more than a solid win). Opponent strength is
+// the RPI's: 2/3 its winning percentage (not counting games against the
+// team) and 1/3 its opponents'. Comes back in the RPI's shape (value in
+// `rpi`, plus `kpi`, `rank`, `sosRank`, `best`, `worst`).
+export const KPI_MARGIN = 14;
+export const usesKpi = season => season?.settings?.index === 'kpi';
+const kpiResult = resultFor;
+export function kpi(season, filter = null) {
+  const base = rpi(season, filter);
+  const games = season.games.filter(g => isFinal(g) && (!filter || filter(g)));
+  const teams = Object.keys(season.teams);
+  const wl = {}, vs = {};
+  for (const t of teams) { wl[t] = { w: 0, n: 0 }; vs[t] = {}; }
+  for (const g of games) for (const [t, o] of [[g.home, g.away], [g.away, g.home]]) {
+    if (!wl[t]) continue;
+    const x = { W: 1, T: 0.5, L: 0 }[kpiResult(g, t)];
+    wl[t].n++; wl[t].w += x;
+    const v = (vs[t][o] ||= { w: 0, n: 0 }); v.n++; v.w += x;
+  }
+  const wpEx = (o, t) => { const a = wl[o]; if (!a) return 0.5; const v = vs[o][t] || { w: 0, n: 0 }; return a.n - v.n > 0 ? (a.w - v.w) / (a.n - v.n) : 0.5; };
+  const vals = Object.fromEntries(teams.map(t => [t, []]));
+  for (const g of games) for (const [t, o, me, them] of [[g.home, g.away, g.homeR, g.awayR], [g.away, g.home, g.awayR, g.homeR]]) {
+    if (!vals[t] || !season.teams[o]) continue;
+    const S = (2 * wpEx(o, t) + (base[o]?.owp ?? 0.5)) / 3, res = kpiResult(g, t);
+    const loc = g.site ? (g.site === t ? 'h' : 'a') : g.neutral ? 'n' : g.home === t ? 'h' : 'a';
+    const v = (res === 'W' ? 0.25 + 0.6 * S : res === 'L' ? -0.25 - 0.6 * (1 - S) : 0.6 * (S - 0.5)) + (loc === 'a' ? 0.05 : loc === 'h' ? -0.05 : 0) + 0.1 * Math.tanh((me - them) / KPI_MARGIN);
+    vals[t].push(Math.max(-1, Math.min(1, v)));
+  }
+  const out = {};
+  for (const t of teams) {
+    const l = vals[t], k = l.length ? l.reduce((a, b) => a + b, 0) / l.length : 0;
+    out[t] = { ...base[t], kpi: k, rpi: k, rpiValue: base[t].rpi, rpiRank: base[t].rank, rank: undefined, games: l.length, best: l.length ? Math.max(...l) : 0, worst: l.length ? Math.min(...l) : 0 };
+  }
+  teams.filter(t => out[t].games).sort((a, b) => out[b].kpi - out[a].kpi || a.localeCompare(b)).forEach((t, i) => { out[t].rank = i + 1; });
+  return out;
 }
 
 // The NPI dials. Each side's are the NCAA's Division III ones for the sport,

@@ -98,6 +98,18 @@ with sync_playwright() as p:
         pg.click(f'[data-pt="{tab}"]'); pg.wait_for_timeout(250)
         assert "Something went wrong" not in pg.locator("#app").inner_text()
         shot(pg, f"d-{tab}")
+    t = visit(pg, "#/offseason")
+    assert "Class rankings" in t and "Transfer portal" in t, "recruiting on the offseason page"
+    pg.click('[data-hire]'); pg.wait_for_selector("dialog[open] .short-list .cand")
+    assert pg.locator("dialog[open] .short-list .cand").count() >= 3, "the search committee's shortlist"
+    shot(pg, "e-shortlist"); pg.keyboard.press("Escape"); pg.wait_for_timeout(200)
+    visit(pg, "#/rankings"); pg.click('[data-tab="kpi"]'); pg.wait_for_timeout(250)
+    assert "Kevin Pauga" in pg.locator("#app").inner_text(), "the KPI tab"
+    shot(pg, "e-kpi")
+    visit(pg, "#/history"); pg.click('[data-htab="recruiting"]'); pg.wait_for_timeout(250)
+    t = pg.locator("#app").inner_text()
+    assert "Class rankings" in t and "Top classes by season" in t, "recruiting history"
+    shot(pg, "e-recruiting-history"); pg.click('[data-htab="champions"]'); pg.wait_for_timeout(200)
     for h in ["#/home", "#/standings", "#/rankings", "#/team/Ohio%20State", "#/records", "#/history", "#/coaches", "#/offseason"]:
         visit(pg, h, "e-" + h.strip("#/").replace("/", "-").replace("%20", "_"))
     t = visit(pg, "#/records")

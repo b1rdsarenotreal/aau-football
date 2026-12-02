@@ -121,6 +121,39 @@ unless the owner asks.
   Horizon Valley and Colonial 10 schools and Boston College are in the Add team pick
   (`AAU_SCHOOLS`, `crop: 4`; ESPN logos; stadiums in `CROP4` in
   `js/aau-schools.js` for the 22 with football), not in the starting league.
+- Recruiting, the transfer portal and the coaching search (`js/recruiting.js`,
+  ported from the owner's MCS Dynasty, Nov. 2026): every team carries
+  recruiting classes and transfers (`t.units`; a class adds 35% as freshmen,
+  70% as sophomores, all of it after that, and graduates after four). Each
+  offseason (`syncRecruiting`) every school signs a class (program prestige,
+  coach, last season's record, hotbed states, its current level
+  `LEVEL_PULL` so the AAU's Division I to III spread holds, and luck; stars
+  by rank), players enter the portal and land at programs that fit, and
+  ratings move `REC.pull` toward what the pipeline supports; development
+  points (`devPoints`, `DEV_DRIFT`, the coach) are placed on top. The
+  commissioner can set a class's stars or send a transfer elsewhere
+  (`draft.recruit`). An open job gets a shortlist (`coachShortlist`:
+  step-up head coaches, available coaches, unnamed assistants and a
+  small-school winner; `hireUnnamed`, pedigree in `coach.seed`, `prestigeOf`).
+  Saves from before, and new dynasties, get past classes
+  (`backfillRecruiting`, `recruitVersion` 1). The team page shows the roster
+  pipeline.
+  Every season keeps its recruiting (`season.recruiting`: each class's
+  stars, rank and value, and the portal moves with their reasons, saved as
+  the season starts): History → Recruiting shows any season's class
+  rankings and portal, the top classes by season and the most top-10
+  classes, and a team's Program history has a Recruiting card (the owner's
+  ask, Nov. 2026).
+- The KPI (`kpi` in `js/standings.js`, the owner's ask, Nov. 2026): every
+  game is worth -1 to +1 by opponent strength, site and margin
+  (`KPI_MARGIN`), averaged. It has a Rankings tab, and Settings can make it
+  the selection index (`settings.index` 'kpi', `usesKpi`; `rating()` then
+  returns it, the committee keeping its tiers). Otherwise it's a Tier 2
+  criterion of the committee (`kpiRank` in `committeeSheet`, the owner's ask). Football (the owner's
+  ask, Dec. 2026): hotbeds Texas, Florida, Georgia, California, Ohio,
+  Louisiana and Alabama; a class leans to offense and defense by
+  `OVR_WEIGHTS` (`classFocus`); with the BCS (the default) the committee has no
+  tiers, so the KPI is on the Rankings page only.
 
 ## Before every commit
 

@@ -154,6 +154,16 @@ unless the owner asks.
   Louisiana and Alabama; a class leans to offense and defense by
   `OVR_WEIGHTS` (`classFocus`); with the BCS (the default) the committee has no
   tiers, so the KPI is on the Rankings page only.
+- Custom conference tournaments (Dec. 2026, the owner's ask): brackets
+  built in AAU Dynasty's bracket editor (IndexedDB `aau-brackets`, read
+  by `js/bracket-library.js`, never created here; schema and resolver in
+  `js/custom-bracket.js`, a verbatim copy of the hub's
+  `js/bracket-core.js`) show under "Bracket editor" in each conference's
+  format pick (Standings → Commissioner, Postseason) when they fit the
+  conference. Picking one copies it into `settings.customBrackets`
+  (format 'custom:<id>', size fixed to the bracket's teams); the event is
+  `kind: 'custom'` (pools, `final`, `flipOf`), drawn by
+  `customBracketView` as pool tables and day columns.
 
 ## Before every commit
 

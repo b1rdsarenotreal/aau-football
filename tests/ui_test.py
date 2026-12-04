@@ -77,6 +77,23 @@ with sync_playwright() as p:
     t = visit(pg, "#/standings")
     assert "PCT" in t.upper() and "\tGB\t" not in t.upper(), t[:400]
 
+    # A bracket from AAU Dynasty's bracket editor (its library database):
+    # listed as a tournament format for a conference it fits.
+    pg.evaluate("""async () => { const C = await import('./js/custom-bracket.js'); const br = C.finish({ ...C.poolPlayTemplate({ teams: 6, pools: 2, advance: 'final' }), id: 'b-ui' }, 'UI pools');
+      await new Promise((res, rej) => { const r = indexedDB.open('aau-brackets', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv');
+        r.onsuccess = () => { const t = r.result.transaction('kv', 'readwrite'); t.objectStore('kv').put([br], 'library'); t.oncomplete = () => { r.result.close(); res(); }; }; r.onerror = rej; }); }""")
+    pg.reload(); pg.wait_for_timeout(400); visit(pg, "#/standings")
+    custom_conf = None
+    for c in pg.evaluate("[...document.querySelectorAll('.st-link[data-stc]')].map(b => b.dataset.stc).filter(c => c !== 'all')"):
+        pg.click(f'.st-link[data-stc="{c}"]'); pg.wait_for_timeout(150)
+        sel = f'select[data-format="{c}"]'
+        if pg.locator(f"{sel} option[value='custom:b-ui']").count():
+            pg.evaluate("document.querySelectorAll('details').forEach(d => d.open = true)")
+            pg.select_option(sel, "custom:b-ui"); pg.wait_for_timeout(200)
+            assert pg.locator(f'select[data-size="{c}"]').is_disabled(), "a custom bracket sets the tournament size"
+            custom_conf = c; break
+    assert custom_conf, "the bracket library's bracket is offered"
+
     # Play the season; announce the field by hand.
     for _ in range(40):
         pg.goto(U + "#/home"); pg.wait_for_timeout(150)
@@ -93,7 +110,12 @@ with sync_playwright() as p:
             pg.click("#ps-all"); pg.wait_for_timeout(1500)
     t = visit(pg, "#/postseason")
     assert "National Champion" in t
-    assert pg.locator('[data-pt="conf"]').count() == 0, "no conference tournaments"
+
+    pg.goto(U + "#/postseason"); pg.wait_for_timeout(200); pg.click('[data-pt="conf"]'); pg.wait_for_timeout(300)
+    card = pg.locator(".card", has_text=f"{custom_conf} Tournament").first
+    assert card.locator(".cb-pool").count() == 2 and "Champion:" in card.inner_text(), "a custom bracket: pools, then its champion"
+    if OUT: card.screenshot(path=str(OUT / "c-custom-bracket.png"))
+    assert pg.locator(".card h2", has_text="Tournament").count() == 1, "no conference tournaments but the one given a bracket"
     for tab in ["bracket", "regionals", "participants", "mcws"]:
         pg.click(f'[data-pt="{tab}"]'); pg.wait_for_timeout(250)
         assert "Something went wrong" not in pg.locator("#app").inner_text()

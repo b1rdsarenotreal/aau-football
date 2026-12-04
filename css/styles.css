@@ -1239,3 +1239,14 @@ button.bx-sg:hover { border-color: var(--muted); }
 .rec-line { margin-top: 2px; white-space: nowrap; }
 .job .job-short { grid-column: 1 / -1; margin-top: 2px; }
 .short-list .badge { font-size: 11px; }
+
+/* Custom conference tournament brackets (AAU Dynasty's bracket editor, Dec. 2026) */
+.cb-pools { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; margin-bottom: 12px; }
+.cb-pool { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; background: var(--panel-2); }
+.cb-table { width: 100%; }
+.cb-table td { padding: 2px 4px; }
+.cb-table td.num { white-space: nowrap; }
+.cb-days { display: flex; gap: 14px; align-items: flex-start; padding-bottom: 6px; }
+.cb-day { width: 260px; flex: 0 0 260px; display: flex; flex-direction: column; gap: 8px; }
+.cb-head { font: 700 13px var(--display, inherit); text-transform: uppercase; letter-spacing: .04em; color: var(--muted); border-bottom: 2px solid var(--optic, #c9a227); padding-bottom: 3px; margin-bottom: 2px; }
+.cb-node { min-height: 56px; }

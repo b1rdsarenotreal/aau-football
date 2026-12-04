@@ -15,10 +15,11 @@
 // supers and mcws. The format is locked into the season when the field is
 // announced.
 
-import { blankGame, DAY_ORDER } from './schedule.js?v=20261201191054';
-import { sameConf, records, rpi, rating, indexName, usesNpi, confStandings, conferences, isFinal, winnerOf, loserOf, isTie, resultFor, regularSeasonDone, regSeasonChamp, regSeasonChamps, quadrants, kpi, usesKpi } from './standings.js?v=20261201191054';
-import { generatePoll } from './polls.js?v=20261201191054';
-import { hashStr } from './util.js?v=20261201191054';
+import { blankGame, DAY_ORDER } from './schedule.js?v=20261203201334';
+import { sameConf, records, rpi, rating, indexName, usesNpi, confStandings, conferences, isFinal, winnerOf, loserOf, isTie, resultFor, regularSeasonDone, regSeasonChamp, regSeasonChamps, quadrants, kpi, usesKpi } from './standings.js?v=20261203201334';
+import { generatePoll } from './polls.js?v=20261203201334';
+import { hashStr } from './util.js?v=20261203201334';
+import { resolveRef as cbResolve, condState as cbCond, bracketChampion as cbChampion, BYE as CB_BYE, refText as cbRefText } from './custom-bracket.js?v=20261203201334';
 
 // ---------- tournament format ----------
 
@@ -373,7 +374,29 @@ function playInDoubleConf(size) {
 // Conference tournaments are single elimination.
 export function confKind() { return 'single'; }
 export const CONF_FORMATS = [['single', 'Single elimination']];
-export const confFormatName = kind => (CONF_FORMATS.find(([k]) => k === kind) || CONF_FORMATS[0])[1];
+export const confFormatName = kind => (kind === 'custom' ? 'Custom bracket' : (CONF_FORMATS.find(([k]) => k === kind) || CONF_FORMATS[0])[1]);
+
+// ---------- custom brackets (AAU Dynasty's bracket editor) ----------
+// A conference's format can be 'custom:<id>', a bracket from the editor's
+// library. The season keeps its own copy (settings.customBrackets[id]); the
+// bracket sets the tournament's size (its number of teams). The event is
+// kind 'custom' with the bracket's games as nodes (each with its day and
+// order), its pools and the games that can crown the champion (`final`);
+// js/custom-bracket.js resolves pool places and conditions.
+export const isCustomFormat = want => typeof want === 'string' && want.startsWith('custom:');
+export const customBracketOf = (season, want) => (isCustomFormat(want) ? season.settings.customBrackets?.[want.slice(7)] || null : null);
+function customNodes(cb) {
+  return cb.games.map(g => ({
+    key: g.key, code: g.code, label: g.label || g.code, a: g.a, b: g.b, day: g.day, t: DAY_ORDER[g.day] + (+g.order || 0) / 100,
+    sec: g.sec || 'W', col: g.col || 0, ...(g.pool ? { pool: g.pool } : {}), ...(g.cond ? { cond: g.cond } : {}), ...(g.flip ? { flipOf: g.flip } : {}),
+  }));
+}
+function customEvent(ev, cb) {
+  Object.assign(ev, { kind: 'custom', size: cb.teams, nodes: customNodes(cb), pools: cb.pools || [], final: cb.final, bracketName: cb.name, bracketId: cb.id, champion: null });
+  return ev;
+}
+// What a slot of a custom bracket game says before its team is known.
+export function customRefText(ev, ref) { return cbRefText({ games: ev.nodes, pools: ev.pools }, ref); }
 
 // Conference tournaments are single elimination with a day of rest between
 // rounds: the final on Sunday, the semifinals Friday, any earlier round on
@@ -502,6 +525,7 @@ const nodeOf = (ev, k) => ev.nodes.find(n => n.key === k);
 const BYE = '__bye__';
 
 function resolve(ev, ref) {
+  if (ev.kind === 'custom') { const t = cbResolve(ev, ref); return t === CB_BYE ? BYE : t; }
   if (!ref) return null;
   if ('seed' in ref) return ev.seeds[ref.seed] ?? BYE;
   const n = nodeOf(ev, ref.w || ref.l);
@@ -511,6 +535,7 @@ function resolve(ev, ref) {
 
 function condMet(ev, node) {
   if (node.after && !nodeOf(ev, node.after)?.winner) return false;
+  if (ev.kind === 'custom') return cbCond(ev, node) === 'yes';
   if (node.cond === 'g7') { const g6 = nodeOf(ev, 'G6'); return !!g6.winner && g6.winner !== resolve(ev, { w: 'G4' }); }
   if (node.cond === 'f3') { const a = nodeOf(ev, 'F1'), b = nodeOf(ev, 'F2'); return !!a.winner && !!b.winner && a.winner !== b.winner; }
   if (node.cond === 's3') { const a = nodeOf(ev, 'S1'), b = nodeOf(ev, 'S2'); return !!a.winner && !!b.winner && a.winner !== b.winner; }
@@ -520,6 +545,12 @@ function condMet(ev, node) {
 
 // Games that switch home and away from the game they follow.
 const FLIP_OF = { S2: 'S1', F2: 'F1', G7: 'G6', IF: 'CH' };
+
+// A custom bracket names the game it flips home and away from (series
+// game 2, the if-necessary game); the built-in formats go by key.
+const flipKey = (ev, node) => (ev.kind === 'custom' ? node.flipOf || null : FLIP_OF[node.key] ?? null);
+// A custom bracket's pool standings use each game's score.
+function scoreNode(node, g) { const hw = node.winner === g.home; node.rw = hw ? g.homeR : g.awayR; node.rl = hw ? g.awayR : g.homeR; }
 
 // Create games whose teams are known; record winners of finished games.
 function advanceEvent(season, ev, { type, week, name }) {
@@ -539,13 +570,13 @@ function advanceEvent(season, ev, { type, week, name }) {
       if (!fits && !isFinal(g)) { season.games = season.games.filter(x => x !== g); node.gameId = null; continue; }
       // Older saves: a flipped game not yet played that has the same home team
       // as the game it follows gets switched.
-      const ref = FLIP_OF[node.key] && ev.nodes.find(x => x.key === FLIP_OF[node.key]);
+      const ref = flipKey(ev, node) && ev.nodes.find(x => x.key === flipKey(ev, node));
       const refGame = ref?.gameId && season.games.find(x => x.id === ref.gameId);
       if (!isFinal(g) && refGame && g.home === refGame.home && g.away === refGame.away) {
         [g.home, g.away] = [g.away, g.home];
         if (ev.host && (g.home === ev.host || g.away === ev.host)) { g.neutral = true; g.site = ev.host; }
       }
-      if (isFinal(g)) { node.winner = winnerOf(g); node.loser = loserOf(g); changed = true; }
+      if (isFinal(g)) { node.winner = winnerOf(g); node.loser = loserOf(g); if (ev.kind === 'custom') scoreNode(node, g); changed = true; }
     }
   }
   changed = true;
@@ -556,7 +587,7 @@ function advanceEvent(season, ev, { type, week, name }) {
       if (node.gameId) {
         const g = season.games.find(x => x.id === node.gameId);
         if (!g) { node.gameId = null; changed = true; continue; }
-        if (isFinal(g)) { node.winner = winnerOf(g); node.loser = loserOf(g); changed = true; }
+        if (isFinal(g)) { node.winner = winnerOf(g); node.loser = loserOf(g); if (ev.kind === 'custom') scoreNode(node, g); changed = true; }
         continue;
       }
       if (!condMet(ev, node)) continue;
@@ -570,7 +601,7 @@ function advanceEvent(season, ev, { type, week, name }) {
       // Game 2 of a series, and the "if necessary" game after a double-
       // elimination final, flip home and away. At a host's field the game is
       // still played there; the visitor is the home team (bats last).
-      const flip = FLIP_OF[node.key] != null;
+      const flip = flipKey(ev, node) != null;
       if (flip) [home, away] = [away, home];
       const atHostAsVisitor = hosted && flip;
       // Home sites: the higher seed plays at home in the campus rounds; later
@@ -600,6 +631,7 @@ function seriesChampion(ev, keys) {
 }
 
 function eventChampion(ev) {
+  if (ev.kind === 'custom') { const w = cbChampion(ev); return w && w !== BYE ? w : null; }
   if (ev.kind === 'single' || ev.kind === 'double' || ev.kind === 'playin') { const w = ev.nodes[ev.nodes.length - 1].winner; return w && w !== BYE ? w : null; }
   if (ev.kind === 'regional') {
     const g6 = nodeOf(ev, 'G6'), g7 = nodeOf(ev, 'G7');
@@ -619,6 +651,10 @@ function eventChampion(ev) {
 
 export function runnerUp(ev) {
   if (!ev?.champion) return null;
+  if (ev.kind === 'custom') { // the last game played among those that can crown the champion
+    const n = [...ev.nodes].reverse().find(x => (ev.final || []).includes(x.key) && x.winner && x.winner !== BYE);
+    return n ? (n.winner === ev.champion ? n.loser : n.winner) || null : null;
+  }
   if (ev.kind === 'series') return ev.seeds.find(t => t !== ev.champion) || null;
   const finalKey = ev.kind === 'mcws' ? 'F1' : ev.kind === 'regional' ? 'G6' : ev.kind === 'de' ? 'CH' : ev.nodes[ev.nodes.length - 1].key;
   const n = nodeOf(ev, finalKey);
@@ -674,6 +710,11 @@ export function setupConfTourneys(season) {
   for (const conf of conferences(season)) {
     const n = Object.values(season.teams).filter(t => t.conference === conf).length;
     const size = Math.min(n, season.settings.confTourney?.[conf] ?? defaultConfTourneySize(n));
+    const cb = customBracketOf(season, season.settings.confFormat?.[conf]);
+    if (cb && cb.teams <= n) {
+      season.post.confT[conf] = customEvent({ id: `ct-${conf}`, conf, seeds: confTourneySeeds(season, conf).slice(0, cb.teams), host: confHost(season, conf) }, cb);
+      continue;
+    }
     if (size < 2) continue;
     const seeds = confTourneySeeds(season, conf).slice(0, size);
     const kind = confKind(season.settings.confFormat?.[conf], size);
@@ -689,7 +730,8 @@ export function reseedConfTourney(season, conf, seeds) {
   if (season.games.some(g => ids.has(g.id) && isFinal(g))) throw new Error('That tournament has already started.');
   season.games = season.games.filter(g => !ids.has(g.id));
   ev.seeds = seeds;
-  ev.nodes = buildConfNodes(ev.kind, ev.size);
+  const cb = ev.kind === 'custom' && customBracketOf(season, `custom:${ev.bracketId}`);
+  if (cb) customEvent(ev, cb); else ev.nodes = buildConfNodes(ev.kind, ev.size);
   ev.champion = null;
 }
 
@@ -1300,6 +1342,7 @@ export function nodeNeeded(ev, node) { return !node.cond || condMet(ev, node); }
 
 // "Winner of SF-1" style text for an undecided slot.
 export function refLabel(ev, ref) {
+  if (ev.kind === 'custom') return !ref || 'seed' in ref ? null : customRefText(ev, ref);
   if (!ref || 'seed' in ref) return null;
   const n = nodeOf(ev, ref.w || ref.l);
   return `${ref.w ? 'Winner' : 'Loser'} of ${n?.code || n?.key || '?'}`;
@@ -1314,6 +1357,14 @@ export function setConfFormat(season, conf, kind) {
   const ids = new Set(ev.nodes.map(n => n.gameId).filter(Boolean));
   if (season.games.some(g => ids.has(g.id) && isFinal(g))) throw new Error('That tournament has already started.');
   season.games = season.games.filter(g => !ids.has(g.id));
+  const cb = customBracketOf(season, kind);
+  const members = Object.values(season.teams).filter(t => t.conference === conf).length;
+  if (cb && cb.teams <= members) { ev.seeds = confTourneySeeds(season, conf).slice(0, cb.teams); customEvent(ev, cb); return; }
+  if (ev.kind === 'custom') { // back to a built-in format: the size from Settings
+    ev.size = Math.min(members, season.settings.confTourney?.[conf] ?? defaultConfTourneySize(members));
+    ev.seeds = confTourneySeeds(season, conf).slice(0, ev.size);
+    delete ev.pools; delete ev.final; delete ev.bracketName; delete ev.bracketId;
+  }
   ev.kind = confKind(kind, ev.size);
   ev.nodes = buildConfNodes(ev.kind, ev.size);
   ev.champion = null;

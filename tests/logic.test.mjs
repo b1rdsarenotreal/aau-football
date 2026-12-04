@@ -338,3 +338,37 @@ console.log(`${n} checks passed in ${Date.now() - t0} ms`);
   assert.ok(c1.every(u => u && !u.legacy && u.rank >= 1), 'later classes come from the season before');
   console.log(`  recruiting ok: KPI ${top} ${K[top].kpi.toFixed(3)}, ${d.plan.entries.filter(e => e.to).length} transfers`);
 }
+
+// Custom brackets from AAU Dynasty's bracket editor (the owner's ask, Dec. 2026):
+// pool play to semifinals, and double elimination with an if-necessary game.
+{ const LG = await import('../js/league.js'), PS = await import('../js/postseason.js'), CB = await import('../js/custom-bracket.js'), ST = await import('../js/standings.js');
+  const L = LG.newLeague(), s = LG.currentSeason(L);
+  const confs = [...new Set(Object.values(s.teams).map(t => t.conference))].map(c => [c, Object.values(s.teams).filter(t => t.conference === c).length]).sort((a, b) => b[1] - a[1]);
+  const nPool = confs[0][1] >= 8 ? 8 : 6, nDe = Math.min(6, confs[1][1]);
+  const pool = CB.finish({ ...CB.poolPlayTemplate({ teams: nPool, pools: 2, advance: 'semis' }), id: 'b-pool' }, 'Pool play');
+  const de = CB.finish({ ...CB.doubleElimTemplate({ teams: nDe }), id: 'b-de' }, 'Double elimination');
+  assert.equal(CB.validate(pool).errors.length + CB.validate(de).errors.length, 0);
+  s.settings.customBrackets = { [pool.id]: pool, [de.id]: de };
+  s.settings.confFormat ||= {};
+  s.settings.confFormat[confs[0][0]] = 'custom:b-pool';
+  s.settings.confFormat[confs[1][0]] = 'custom:b-de';
+  LG.simGames(s, g => g.type === 'regular');
+  const evP = s.post.confT[confs[0][0]], evD = s.post.confT[confs[1][0]];
+  assert.equal(evP.kind, 'custom'); assert.equal(evP.seeds.length, nPool); assert.equal(evD.kind, 'custom'); assert.equal(evD.seeds.length, nDe);
+  LG.simGames(s, g => g.type === 'conf');
+  for (const ev of [evP, evD]) {
+    assert.ok(ev.champion && ev.seeds.includes(ev.champion), `${ev.bracketName} crowns a champion`);
+    assert.ok(PS.runnerUp(ev) && PS.runnerUp(ev) !== ev.champion, 'and a runner-up');
+    const games = s.games.filter(g => g.event === ev.id);
+    assert.ok(games.every(g => ST.isFinal(g)));
+    for (const g of games) assert.equal(g.day, ev.nodes.find(n => n.key === g.node).day, 'games on the bracket\'s days');
+  }
+  const perPool = pool.pools.reduce((a, p) => a + p.seeds.length * (p.seeds.length - 1) / 2, 0);
+  assert.equal(s.games.filter(g => g.event === evP.id && evP.nodes.find(n => n.key === g.node).pool).length, perPool, 'a round robin in each pool');
+  const sf = s.games.find(g => g.event === evP.id && g.node === 'SF1');
+  const stA = CB.poolStandings(evP, 'A'), stB = CB.poolStandings(evP, 'B');
+  assert.deepEqual(new Set([sf.home, sf.away]), new Set([stA.teams[0].team, stB.teams[1].team]), 'A1 v B2');
+  const ifn = s.games.find(g => g.event === evD.id && g.node === 'IF'), ch = s.games.find(g => g.event === evD.id && g.node === 'CH');
+  assert.equal(!!ifn, ST.winnerOf(ch) !== evD.nodes.find(n => n.code === 'W-Final').winner, 'the if-necessary game only when needed');
+  console.log('  custom brackets ok');
+}

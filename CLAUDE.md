@@ -121,6 +121,8 @@ unless the owner asks.
   Horizon Valley and Colonial 10 schools and Boston College are in the Add team pick
   (`AAU_SCHOOLS`, `crop: 4`; ESPN logos; stadiums in `CROP4` in
   `js/aau-schools.js` for the 22 with football), not in the starting league.
+  Oklahoma, Oklahoma State and North Texas (`crop: 5`, the owner's ask,
+  Dec. 2026) are there the same way, listed in the Southwest Conference.
 - Recruiting, the transfer portal and the coaching search (`js/recruiting.js`,
   ported from the owner's MCS Dynasty, Nov. 2026): every team carries
   recruiting classes and transfers (`t.units`; a class adds 35% as freshmen,

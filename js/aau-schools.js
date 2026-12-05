@@ -1,4 +1,4 @@
-import { CONF_LOGO_LINKS } from './conf-links.js?v=20261203201334';
+import { CONF_LOGO_LINKS } from './conf-links.js?v=20261204232705';
 
 // Every AAU member school, for the "AAU school" pick on the Add team form:
 // abbreviation, mascot, colors, city and the conference it plays in in the
@@ -13,7 +13,9 @@ import { CONF_LOGO_LINKS } from './conf-links.js?v=20261203201334';
 // Rocky West Conference's eleven, the Horizon Valley Conference's ten and
 // the Colonial 10's nine, plus Boston College, suggested for the Metro;
 // listed in their conferences to be added when the owner wants them; ESPN
-// logos, home venues for the sports each one plays).
+// logos, home venues for the sports each one plays), and the fifth
+// (`crop: 5`, Dec. 2026: Oklahoma, Oklahoma State and North Texas, listed
+// in the Southwest Conference).
 // Schools that leave the AAU (McGill and Toronto after 2031-32) stay
 // listed so they can be added back. The home venue and ratings are the
 // sport's own, so they're not here.
@@ -83,6 +85,7 @@ export const AAU_SCHOOLS = {
   "North Carolina": { abbr: "UNC", mascot: "Tar Heels", color: '#7BAFD4', altColor: '#13294B', city: "Chapel Hill, N.C.", conference: "Coastal Atlantic Conference" },
   "North Dakota": { abbr: "UND", mascot: "Fighting Hawks", color: '#009A44', altColor: '#000000', city: "Grand Forks, N.D.", conference: "Rocky West Conference", crop: 4 },
   "North Dakota State": { abbr: "NDSU", mascot: "Bison", color: '#0A5640', altColor: '#FFC72A', city: "Fargo, N.D.", conference: "Rocky West Conference", crop: 4 },
+  "North Texas": { abbr: "UNT", mascot: "Mean Green", color: '#00853E', altColor: '#FFFFFF', city: "Denton, Texas", conference: "Southwest Conference", crop: 5 },
   "Northeastern": { abbr: "NEU", mascot: "Huskies", color: '#C8102E', altColor: '#000000', city: "Boston, Mass.", conference: "Colonial 10", crop: 4 },
   "Northern Arizona": { abbr: "NAU", mascot: "Lumberjacks", color: '#003466', altColor: '#FFD200', city: "Flagstaff, Ariz.", conference: "Western Athletic Conference", crop: 3 },
   "Northwestern": { abbr: "NU", mascot: "Wildcats", color: '#4E2A84', altColor: '#FFFFFF', city: "Evanston, Ill.", conference: "Big Ten" },
@@ -90,6 +93,8 @@ export const AAU_SCHOOLS = {
   "NYU": { abbr: "NYU", mascot: "Violets", color: '#57068C', altColor: '#FFFFFF', city: "New York, N.Y.", conference: "University Athletic Association" },
   "Ohio": { abbr: "OHIO", mascot: "Bobcats", color: '#00694E', altColor: '#FFFFFF', city: "Athens, Ohio", conference: "Horizon Valley Conference", crop: 4 },
   "Ohio State": { abbr: "OSU", mascot: "Buckeyes", color: '#BB0000', altColor: '#666666', city: "Columbus, Ohio", conference: "Big Ten" },
+  "Oklahoma": { abbr: "OU", mascot: "Sooners", color: '#841617', altColor: '#FDF9D8', city: "Norman, Okla.", conference: "Southwest Conference", crop: 5 },
+  "Oklahoma State": { abbr: "OKST", mascot: "Cowboys", color: '#FF7300', altColor: '#000000', city: "Stillwater, Okla.", conference: "Southwest Conference", crop: 5 },
   "Oregon": { abbr: "ORE", mascot: "Ducks", color: '#154733', altColor: '#FEE123', city: "Eugene, Ore.", conference: "Pacific-10 Conference" },
   "Oregon State": { abbr: "ORST", mascot: "Beavers", color: '#DC4405', altColor: '#000000', city: "Corvallis, Ore.", conference: "Western Athletic Conference", crop: 3 },
   "Penn": { abbr: "PENN", mascot: "Quakers", color: '#011F5B', altColor: '#990000', city: "Philadelphia, Pa.", conference: "Ivy League" },
@@ -172,7 +177,7 @@ export const AAU_CONFERENCES = {
 // team form fills these in too.
 // Home venue and 2026 head coach of every AAU football program, for the Add
 // team form and realignment joins (from PROGRAM_INFO in js/data.js).
-import { PROGRAM_INFO } from './data.js?v=20261203201334';
+import { PROGRAM_INFO } from './data.js?v=20261204232705';
 // The owner's fourth crop (Nov. 2026), not in the league until he adds them:
 // home stadium only; coaches and ratings are set by hand.
 const CROP4 = {
@@ -185,6 +190,9 @@ const CROP4 = {
   "North Dakota State": { stadium: "Fargodome" },
   "New Mexico": { stadium: "University Stadium" },
   "New Mexico State": { stadium: "Aggie Memorial Stadium" },
+  "North Texas": { stadium: "DATCU Stadium" },
+  "Oklahoma": { stadium: "Gaylord Family Oklahoma Memorial Stadium" },
+  "Oklahoma State": { stadium: "Boone Pickens Stadium" },
   "UTEP": { stadium: "Sun Bowl" },
   "UTSA": { stadium: "Alamodome" },
   "Missouri S&T": { stadium: "Allgood-Bailey Stadium" },

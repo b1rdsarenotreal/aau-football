@@ -43,7 +43,7 @@ const CITIES = [
   ['Los Angeles', 'CA', 34.05, -118.24], ['Louisville', 'KY', 38.25, -85.76], ['Lubbock', 'TX', 33.58, -101.85], ['Madison', 'WI', 43.07, -89.40],
   ['Mankato', 'MN', 44.16, -94.00], ['Milwaukee', 'WI', 43.04, -87.91], ['Minneapolis', 'MN', 44.98, -93.27], ['Missoula', 'MT', 46.87, -113.99],
   ['Mobile', 'AL', 30.69, -88.04], ['Moon Township', 'PA', 40.52, -80.21], ['Mount Pleasant', 'MI', 43.60, -84.77], ['Nashville', 'TN', 36.16, -86.78],
-  ['Norman', 'OK', 35.22, -97.44], ['Orlando', 'FL', 28.54, -81.38], ['Oxford', 'MS', 34.37, -89.52], ['Raleigh', 'NC', 35.78, -78.64],
+  ['Denton', 'TX', 33.21, -97.13], ['Norman', 'OK', 35.22, -97.44], ['Orlando', 'FL', 28.54, -81.38], ['Oxford', 'MS', 34.37, -89.52], ['Raleigh', 'NC', 35.78, -78.64],
   ['Rochester', 'MI', 42.68, -83.13], ['Salt Lake City', 'UT', 40.76, -111.89], ['San Marcos', 'TX', 29.88, -97.94], ['Santa Barbara', 'CA', 34.42, -119.70],
   ['Seattle', 'WA', 47.61, -122.33], ['St. Cloud', 'MN', 45.56, -94.16], ['St. Louis', 'MO', 38.63, -90.20], ['St. Paul', 'MN', 44.95, -93.09],
   ['Stanford', 'CA', 37.43, -122.17], ['Starkville', 'MS', 33.45, -88.82], ['Stillwater', 'OK', 36.12, -97.06], ['Tempe', 'AZ', 33.43, -111.94],

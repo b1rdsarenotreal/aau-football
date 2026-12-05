@@ -30,6 +30,9 @@ export const DEFAULT_LOGOS = {
   'Washington State': 'https://a.espncdn.com/i/teamlogos/ncaa/500/265.png',
   // The owner's fourth crop (Nov. 2026): ESPN's logos.
   'Boston College': 'https://a.espncdn.com/i/teamlogos/ncaa/500/103.png',
+  'North Texas': 'https://a.espncdn.com/i/teamlogos/ncaa/500/249.png',
+  'Oklahoma': 'https://a.espncdn.com/i/teamlogos/ncaa/500/201.png',
+  'Oklahoma State': 'https://a.espncdn.com/i/teamlogos/ncaa/500/197.png',
   "Colorado State": 'https://a.espncdn.com/i/teamlogos/ncaa/500/36.png',
   Denver: 'https://a.espncdn.com/i/teamlogos/ncaa/500/2172.png',
   "Colorado School of Mines": 'https://a.espncdn.com/i/teamlogos/ncaa/500/2146.png',

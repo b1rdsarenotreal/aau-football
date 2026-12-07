@@ -1,4 +1,4 @@
-import { CONF_LOGO_LINKS } from './conf-links.js?v=20261206194956';
+import { CONF_LOGO_LINKS } from './conf-links.js?v=20261206200202';
 
 // Every AAU member school, for the "AAU school" pick on the Add team form:
 // abbreviation, mascot, colors, city and the conference it plays in in the
@@ -177,7 +177,7 @@ export const AAU_CONFERENCES = {
 // team form fills these in too.
 // Home venue and 2026 head coach of every AAU football program, for the Add
 // team form and realignment joins (from PROGRAM_INFO in js/data.js).
-import { PROGRAM_INFO } from './data.js?v=20261206194956';
+import { PROGRAM_INFO } from './data.js?v=20261206200202';
 // The owner's fourth crop (Nov. 2026), not in the league until he adds them:
 // home stadium only; coaches and ratings are set by hand.
 const CROP4 = {

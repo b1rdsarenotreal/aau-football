@@ -403,3 +403,11 @@ console.log(`${n} checks passed in ${Date.now() - t0} ms`);
   }
   console.log('  custom brackets with series, re-seeding and home fields ok');
 }
+
+// Teams with the same poll points share a rank (the owner's ask, Dec. 2026).
+{ const P = await import('../js/polls.js');
+  const poll = { ranks: [['A', 100], ['B', 90], ['C', 90], ['D', 80], ['E', 80], ['F', 80], ['G', 70]].map(([team, pts]) => ({ team, pts })) };
+  assert.deepEqual(P.pollTies(poll.ranks).map(P.tieLabel), ['1', 'T-2', 'T-2', 'T-4', 'T-4', 'T-4', '7']);
+  assert.deepEqual(P.pollRankMap(poll), { A: 1, B: 2, C: 2, D: 4, E: 4, F: 4, G: 7 });
+  console.log('  tied poll ranks ok');
+}

@@ -21,7 +21,7 @@
 // `bcs(season)` comes back in the shape the shared code uses for its index
 // (value in `rpi`, plus `rank` and `sosRank`).
 
-import { isFinal, winnerOf, resultFor, rpi } from './standings.js?v=20261206194956';
+import { isFinal, winnerOf, resultFor, rpi } from './standings.js?v=20261206200202';
 
 export const COMPUTERS = [
   ['colley', 'Colley'], ['bradley', 'Bradley'], ['rpi', 'RPI'], ['elo', 'Elo'], ['keener', 'Keener'], ['billings', 'Billings'],

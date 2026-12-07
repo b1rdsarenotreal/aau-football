@@ -16,9 +16,9 @@
 // settings, so they carry into later seasons), remove added voters, and
 // edit any published poll.
 
-import { rng, normal, hashStr, clamp } from './util.js?v=20261206194956';
-import { records, rpi, rating, indexName, usesNpi, isFinal, winnerOf, isTie } from './standings.js?v=20261206194956';
-import { computerIndex } from './bcs.js?v=20261206194956';
+import { rng, normal, hashStr, clamp } from './util.js?v=20261206200202';
+import { records, rpi, rating, indexName, usesNpi, isFinal, winnerOf, isTie } from './standings.js?v=20261206200202';
+import { computerIndex } from './bcs.js?v=20261206200202';
 
 export const DEFAULT_POLL_SIZE = 25;
 export const POLL_SIZES = [10, 15, 20, 25];
@@ -454,8 +454,21 @@ export function latestPoll(season) {
   return weeks.length ? season.polls[Math.max(...weeks)] : null;
 }
 
+// Teams next to each other with the same points share a rank (the owner's
+// ask, Dec. 2026): each row's rank, and whether it's tied.
+export function pollTies(ranks) {
+  const out = [];
+  (ranks || []).forEach((x, i) => {
+    const same = i > 0 && x.pts != null && x.pts > 0 && ranks[i - 1].pts === x.pts;
+    out.push({ rank: same ? out[i - 1].rank : i + 1, tied: same });
+    if (same) out[i - 1].tied = true;
+  });
+  return out;
+}
+export const tieLabel = t => (t.tied ? `T-${t.rank}` : `${t.rank}`);
+
 export function pollRankMap(poll) {
-  const m = {};
-  poll?.ranks.forEach((x, i) => { m[x.team] = i + 1; });
+  const m = {}, ties = pollTies(poll?.ranks);
+  poll?.ranks.forEach((x, i) => { m[x.team] = ties[i].rank; });
   return m;
 }

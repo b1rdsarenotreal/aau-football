@@ -15,10 +15,10 @@
 // When `prev` (last season) is given, conference opponents who met last year
 // swap home and away.
 
-import { isIndependent } from './standings.js?v=20261204232705';
-import { cityPoint, miles } from './geo.js?v=20261204232705';
-import { rng, shuffle, hashStr } from './util.js?v=20261204232705';
-import { spreadConfHomes } from './homeaway.js?v=20261204232705';
+import { isIndependent } from './standings.js?v=20261206194956';
+import { cityPoint, miles } from './geo.js?v=20261206194956';
+import { rng, shuffle, hashStr } from './util.js?v=20261206194956';
+import { spreadConfHomes } from './homeaway.js?v=20261206194956';
 
 export const DEFAULT_REG_WEEKS = 13;
 export const DEFAULT_TOURNEY_WEEKS = 0; // kept for older code paths

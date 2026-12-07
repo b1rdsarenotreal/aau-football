@@ -372,3 +372,34 @@ console.log(`${n} checks passed in ${Date.now() - t0} ms`);
   assert.equal(!!ifn, ST.winnerOf(ch) !== evD.nodes.find(n => n.code === 'W-Final').winner, 'the if-necessary game only when needed');
   console.log('  custom brackets ok');
 }
+
+// Custom brackets with home fields, series and re-seeding (the owner's ask,
+// Dec. 2026): first round at the higher seed's field, re-seeded best-of-three
+// semifinals, then the final at the host site.
+{ const LG = await import('../js/league.js'), CB = await import('../js/custom-bracket.js'), ST = await import('../js/standings.js');
+  const L = LG.newLeague(), s = LG.currentSeason(L);
+  const confs = [...new Set(Object.values(s.teams).map(t => t.conference))].map(c => [c, Object.values(s.teams).filter(t => t.conference === c).length]).sort((a, b) => b[1] - a[1]);
+  const conf = confs[0][0], n = Math.min(8, confs[0][1]);
+  const br = CB.finish({ ...CB.singleElimTemplate({ teams: n, reseed: true, best: [1, 3, 1], sites: ['home'] }), id: 'b-ser' }, 'Series');
+  assert.deepEqual(CB.validate(br).errors, []);
+  s.settings.customBrackets = { [br.id]: br }; s.settings.confFormat = { ...(s.settings.confFormat || {}), [conf]: 'custom:b-ser' };
+  LG.simGames(s, g => g.type === 'regular');
+  LG.simGames(s, g => g.type === 'conf');
+  const ev = s.post.confT[conf], games = s.games.filter(g => g.event === ev.id), seedOf = t => ev.seeds.indexOf(t);
+  assert.ok(ev.champion, 'a champion');
+  const r1 = games.filter(g => /^R1-/.test(g.node));
+  for (const g of r1) assert.ok(!g.neutral && seedOf(g.home) < seedOf(g.away), 'first round at the higher seed\'s field');
+  const sf = games.filter(g => /^R2-/.test(g.node));
+  for (const k of [...new Set(ev.nodes.filter(x => x.series).map(x => x.series))]) {
+    const sg = games.filter(g => ev.nodes.find(x => x.key === g.node)?.series === k), w = {};
+    sg.forEach(g => (w[ST.winnerOf(g)] = (w[ST.winnerOf(g)] || 0) + 1));
+    assert.equal(Math.max(...Object.values(w)), 2, `${k}: best of three`);
+    assert.equal(sg.length, Object.keys(w).length === 1 ? 2 : 3, `${k}: game 3 only after a split`);
+  }
+  if (n === 8 && sf.length) {
+    const left = r1.map(g => ST.winnerOf(g)).sort((a, b) => seedOf(a) - seedOf(b));
+    const g1 = sf.find(g => g.node === 'R2-1-G1');
+    assert.deepEqual([g1.home, g1.away].sort((a, b) => seedOf(a) - seedOf(b)), [left[0], left[3]], 're-seeded: best left v worst left');
+  }
+  console.log('  custom brackets with series, re-seeding and home fields ok');
+}

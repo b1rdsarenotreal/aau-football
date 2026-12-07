@@ -1,16 +1,16 @@
 // Shared UI state and pieces used by every page: the league, saving,
 // team labels and logos, game cards, and the game editor.
 
-import { saveLeague } from './store.js?v=20261204232705';
-import { logoFor } from './logos.js?v=20261204232705';
-import { LOGO_ALIASES } from './data.js?v=20261204232705';
-import { ovr, winProbability, matchOdds, QUARTERS, OT, OT_PERIODS } from './sim.js?v=20261204232705';
-import { records, isFinal, winnerOf, resultFor, isTie, sameConf } from './standings.js?v=20261204232705';
-import { latestPoll, pollRankMap } from './polls.js?v=20261204232705';
-import { afterChange, applyResult, clearResult, simResult, deleteGame, weekName, estimateHE } from './league.js?v=20261204232705';
-import { regWeeksOf, shownSeed, regionalSeed, mcwsVenue, gameVenue } from './postseason.js?v=20261204232705';
-import { DAY_ORDER, dateOf } from './schedule.js?v=20261204232705';
-import { esc } from './util.js?v=20261204232705';
+import { saveLeague } from './store.js?v=20261206194956';
+import { logoFor } from './logos.js?v=20261206194956';
+import { LOGO_ALIASES } from './data.js?v=20261206194956';
+import { ovr, winProbability, matchOdds, QUARTERS, OT, OT_PERIODS } from './sim.js?v=20261206194956';
+import { records, isFinal, winnerOf, resultFor, isTie, sameConf } from './standings.js?v=20261206194956';
+import { latestPoll, pollRankMap } from './polls.js?v=20261206194956';
+import { afterChange, applyResult, clearResult, simResult, deleteGame, weekName, estimateHE } from './league.js?v=20261206194956';
+import { regWeeksOf, shownSeed, regionalSeed, mcwsVenue, gameVenue } from './postseason.js?v=20261206194956';
+import { DAY_ORDER, dateOf } from './schedule.js?v=20261206194956';
+import { esc } from './util.js?v=20261206194956';
 
 // Logo files in this app (img/conf/) carry this release's version, like the
 // scripts do, so a redrawn logo shows right away instead of a cached copy.

@@ -23,6 +23,15 @@
 //                                     "if necessary" game
 //   { split: ['F1', 'F2'] }          only if F1 and F2 had different winners
 //   { untilWins: 3, games: [...] }   only while nobody has 3 wins in those games
+// `series: 'QF1'` makes games one series, best of as many games as it has
+// (game 2 flips home and away; the last is played only while needed, with
+// `cond` untilWins); { sw: 'QF1' } / { sl: 'QF1' } are its winner / loser.
+// { rs: 2, of: [refs] } re-seeds: the 2nd-best original seed among those
+// teams, once they're all known (a seed with a bye is in the list as
+// { seed }; a re-seed ref can be in it too).
+// `site: 'home'` plays a game at the higher seed's home field (a flipped
+// game stays there, the visitor listed as the home team); otherwise it's at
+// the tournament's host site.
 // `flip: key` swaps home and away from that game (series game 2, the
 // if-necessary game). `day` is the day of the tournament week (Mon–Sun) and
 // `order` the order within the day. `sec` ('W', 'L', 'F', 'P') and `col` are
@@ -70,11 +79,35 @@ export function poolStandings(ev, key) {
   return { teams: list, done: games.length > 0 && games.every(n => n.winner) };
 }
 
+// A series' winner and loser once a team has won most of its games.
+export function seriesResult(ev, key) {
+  const games = ev.nodes.filter(n => n.series === key);
+  if (!games.length) return null;
+  const need = Math.floor(games.length / 2) + 1, wins = {};
+  let a = null, b = null;
+  for (const g of games) {
+    if (!g.winner) continue;
+    if (g.loser === BYE) return { winner: g.winner, loser: BYE };
+    if (g.tie) continue;
+    wins[g.winner] = (wins[g.winner] || 0) + 1;
+    if (!a) { a = g.winner; b = g.loser; }
+  }
+  const w = Object.keys(wins).find(t => wins[t] >= need);
+  return w ? { winner: w, loser: w === a ? b : a } : null;
+}
+
 export function resolveRef(ev, ref) {
   if (!ref) return null;
   if (ref.bye) return BYE;
   if ('seed' in ref) return ev.seeds[ref.seed] ?? BYE;
   if (ref.w || ref.l) { const n = nodeOf(ev, ref.w || ref.l); return n ? (ref.w ? n.winner : n.loser) || null : null; }
+  if (ref.sw || ref.sl) { const r = seriesResult(ev, ref.sw || ref.sl); return r ? (ref.sw ? r.winner : r.loser) || null : null; }
+  if (ref.rs) {
+    const teams = [];
+    for (const x of ref.of || []) { const t = resolveRef(ev, x); if (!t) return null; if (t !== BYE) teams.push(t); }
+    teams.sort((x, y) => ev.seeds.indexOf(x) - ev.seeds.indexOf(y));
+    return teams[ref.rs - 1] || BYE;
+  }
   if (ref.pool) { const st = poolStandings(ev, ref.pool); return st?.done ? st.teams[ref.place - 1]?.team || BYE : null; }
   if (ref.place) {
     const rows = [];
@@ -133,6 +166,8 @@ export function refText(br, ref) {
   if (ref.bye) return 'Bye';
   if ('seed' in ref) return `No. ${ref.seed + 1} seed`;
   if (ref.w || ref.l) { const g = br.games.find(x => x.key === (ref.w || ref.l)); return `${ref.w ? 'Winner' : 'Loser'} of ${g?.code || ref.w || ref.l}`; }
+  if (ref.sw || ref.sl) return `${ref.sw ? 'Winner' : 'Loser'} of the ${ref.sw || ref.sl} series`;
+  if (ref.rs) return `${ref.rs === 1 ? 'Best' : `${ordinal(ref.rs)}-best`} seed left`;
   if (ref.pool) { const p = (br.pools || []).find(x => x.key === ref.pool); return `${p?.name || 'Pool ' + ref.pool} ${ordinal(ref.place)}`; }
   if (ref.place) return `${ref.rank === 1 ? 'Best' : ordinal(ref.rank) + '-best'} ${ordinal(ref.place)}-place team`;
   return '—';
@@ -158,6 +193,32 @@ export function validate(br) {
   const byKey = Object.fromEntries((br.games || []).map(g => [g.key, g]));
   const poolKeys = new Set((br.pools || []).map(p => p.key));
   const entered = new Map(); // seed -> where it first plays
+  const seriesKeys = new Set((br.games || []).filter(g => g.series).map(g => g.series));
+  const seriesEnd = k => Math.max(...(br.games || []).filter(x => x.series === k).map(gameTime));
+  // Where a team comes from, for games and re-seeds alike: the error, if any.
+  const sourceError = (g, r) => {
+    if (r.w || r.l) {
+      const src = byKey[r.w || r.l];
+      if (!src) return `${g.code}: game ${r.w || r.l} doesn't exist.`;
+      if (gameTime(src) >= gameTime(g)) return `${g.code} comes before (or with) ${src.code}, which it waits on.`;
+    } else if (r.sw || r.sl) {
+      if (!seriesKeys.has(r.sw || r.sl)) return `${g.code}: series ${r.sw || r.sl} doesn't exist.`;
+      if (seriesEnd(r.sw || r.sl) >= gameTime(g)) return `${g.code} comes before the ${r.sw || r.sl} series ends.`;
+    }
+    return null;
+  };
+  const rsSeeds = new Set(), consumed = new Set(), rsGroups = {};
+  const walkRs = (g, r) => {
+    const k = JSON.stringify(r.of || []);
+    (rsGroups[k] ||= []).push(r.rs);
+    if (!(r.of || []).length) errors.push(`${g.code}: a re-seed needs teams to choose from.`);
+    if (r.rs > (r.of || []).length) errors.push(`${g.code}: re-seeded No. ${r.rs} of only ${(r.of || []).length} teams.`);
+    for (const x of r.of || []) {
+      if ('seed' in x) rsSeeds.add(x.seed);
+      else if (x.rs) walkRs(g, x);
+      else { const e = sourceError(g, x); if (e) errors.push(e); if (x.w) consumed.add('W:' + x.w); if (x.l) consumed.add('L:' + x.l); if (x.sw) consumed.add('SW:' + x.sw); if (x.sl) consumed.add('SL:' + x.sl); }
+    }
+  };
   for (const p of br.pools || []) {
     if (!p.seeds?.length) errors.push(`${p.name} has no teams.`);
     for (const s of p.seeds || []) { if (s < 0 || s >= N) errors.push(`${p.name} has a seed outside 1–${N}.`); if (entered.has(s)) errors.push(`No. ${s + 1} seed is placed twice.`); entered.set(s, p.name); }
@@ -174,10 +235,10 @@ export function validate(br) {
       if ('seed' in r) {
         if (r.seed < 0 || r.seed >= N) errors.push(`${g.code}: seed ${r.seed + 1} is outside 1–${N}.`);
         else if (!g.pool) { if (entered.has(r.seed) && entered.get(r.seed) !== g.code) errors.push(`No. ${r.seed + 1} seed is placed twice (${entered.get(r.seed)} and ${g.code}).`); entered.set(r.seed, g.code); }
-      } else if (r.w || r.l) {
-        const src = byKey[r.w || r.l];
-        if (!src) errors.push(`${g.code}: game ${r.w || r.l} doesn't exist.`);
-        else if (gameTime(src) >= gameTime(g)) errors.push(`${g.code} comes before (or with) ${src.code}, which it waits on.`);
+      } else if (r.w || r.l || r.sw || r.sl) {
+        const e = sourceError(g, r); if (e) errors.push(e);
+      } else if (r.rs) {
+        walkRs(g, r);
       } else if (r.pool) {
         if (!poolKeys.has(r.pool)) errors.push(`${g.code}: pool ${r.pool} doesn't exist.`);
         else { const last = Math.max(...(br.games || []).filter(x => x.pool === r.pool).map(gameTime)); if (last >= gameTime(g)) errors.push(`${g.code} comes before ${r.pool}'s pool games end.`); }
@@ -190,8 +251,17 @@ export function validate(br) {
   }
   // Each winner and loser should go somewhere at most once.
   const used = {};
-  for (const g of br.games || []) for (const r of [g.a, g.b]) if (r && (r.w || r.l)) { const k = (r.w ? 'W:' : 'L:') + (r.w || r.l); used[k] = (used[k] || 0) + 1; }
-  for (const [k, n] of Object.entries(used)) if (n > 1) errors.push(`The ${k[0] === 'W' ? 'winner' : 'loser'} of ${byKey[k.slice(2)]?.code || k.slice(2)} is sent to ${n} games.`);
+  for (const g of br.games || []) for (const r of [g.a, g.b]) if (r && (r.w || r.l || r.sw || r.sl)) { const k = r.w ? 'W:' + r.w : r.l ? 'L:' + r.l : r.sw ? 'SW:' + r.sw : 'SL:' + r.sl; used[k] = (used[k] || 0) + 1; }
+  const what = k => (k.startsWith('S') ? `the ${k.slice(3)} series` : byKey[k.slice(2)]?.code || k.slice(2));
+  for (const [k, n] of Object.entries(used)) if (n > 1) errors.push(`The ${k[0] === 'W' || k.startsWith('SW') ? 'winner' : 'loser'} of ${what(k)} is sent to ${n} games.`);
+  for (const k of consumed) if (used[k]) errors.push(`The ${k[0] === 'W' || k.startsWith('SW') ? 'winner' : 'loser'} of ${what(k)} is both re-seeded and sent to a game.`);
+  for (const [k, ranks] of Object.entries(rsGroups)) {
+    const n = JSON.parse(k).length, seen = new Set();
+    for (const r of ranks) { if (seen.has(r)) errors.push(`Re-seeded No. ${r} is sent to two games.`); seen.add(r); }
+    if (n && seen.size < n) warnings.push(`A re-seeded round leaves ${n - seen.size} team(s) without a game.`);
+  }
+  for (const s of rsSeeds) { if (entered.has(s)) errors.push(`No. ${s + 1} seed is placed twice (${entered.get(s)} and a re-seed).`); else entered.set(s, 're-seed'); }
+  for (const k of seriesKeys) { const n = (br.games || []).filter(x => x.series === k).length; if (n < 2) warnings.push(`The ${k} series has only one game.`); }
   for (const s of Array.from({ length: N }, (_, i) => i)) if (!entered.has(s)) errors.push(`No. ${s + 1} seed never plays.`);
   // Pool places used twice.
   const places = {};
@@ -206,8 +276,9 @@ export function validate(br) {
   // A winner nobody plays (except the champion's games): a dead end.
   if (!errors.length) {
     const fin = new Set(br.final);
-    for (const g of br.games) if (!g.pool && !fin.has(g.key) && !used['W:' + g.key] && !(br.games.some(x => x.cond && (x.cond.ifWins === g.key || x.cond.split?.includes(g.key) || x.cond.games?.includes(g.key)))))
+    for (const g of br.games) if (!g.pool && !g.series && !fin.has(g.key) && !used['W:' + g.key] && !consumed.has('W:' + g.key) && !(br.games.some(x => x.cond && (x.cond.ifWins === g.key || x.cond.split?.includes(g.key) || x.cond.games?.includes(g.key)))))
       warnings.push(`The winner of ${g.code} doesn't go anywhere.`);
+    for (const k of seriesKeys) if (!used['SW:' + k] && !consumed.has('SW:' + k) && !br.games.some(x => x.series === k && fin.has(x.key))) warnings.push(`The winner of the ${k} series doesn't go anywhere.`);
   }
   return { errors: [...new Set(errors)], warnings: [...new Set(warnings)] };
 }
@@ -257,56 +328,85 @@ function roundDays(count, last = 'Sun') {
   return Array.from({ length: count }, (_, i) => DAYS[Math.max(0, end - (count - 1 - i))]);
 }
 // Finals as one game or a best of three (G2 flips home and away, G3 only if
-// they split).
-function addFinal(games, a, b, day, series, labelBase = 'Championship') {
-  if (series !== 3) { games.push({ key: 'CH', code: 'Final', label: labelBase, day, order: 9, a, b, sec: 'F', col: 0 }); return ['CH']; }
+// they split). `site` 'home' plays them at the higher seed's field.
+function addFinal(games, a, b, day, series, labelBase = 'Championship', site = null) {
+  const at = site === 'home' ? { site: 'home' } : {};
+  if (series !== 3) { games.push({ key: 'CH', code: 'Final', label: labelBase, day, order: 99, a, b, sec: 'F', col: 0, ...at }); return ['CH']; }
   const d = DAYS.indexOf(day), d1 = DAYS[Math.max(0, d - 1)];
-  games.push({ key: 'F1', code: 'Final 1', label: `${labelBase} (game 1)`, day: d1, order: 9, a, b, sec: 'F', col: 0 });
-  games.push({ key: 'F2', code: 'Final 2', label: `${labelBase} (game 2)`, day, order: 8, a: { w: 'F1' }, b: { l: 'F1' }, flip: 'F1', sec: 'F', col: 1 });
+  games.push({ key: 'F1', code: 'Final 1', label: `${labelBase} (game 1)`, day: d1, order: 98, a, b, sec: 'F', col: 0, ...at });
+  games.push({ key: 'F2', code: 'Final 2', label: `${labelBase} (game 2)`, day, order: 98, a: { w: 'F1' }, b: { l: 'F1' }, flip: 'F1', sec: 'F', col: 1, ...at });
   // Game 2 is the same two teams: slot a/b refer to F1's winner/loser.
-  games.push({ key: 'F3', code: 'Final 3', label: `${labelBase} (game 3, if necessary)`, day, order: 9, a: { w: 'F2' }, b: { l: 'F2' }, cond: { split: ['F1', 'F2'] }, sec: 'F', col: 2 });
+  games.push({ key: 'F3', code: 'Final 3', label: `${labelBase} (game 3, if necessary)`, day, order: 99, a: { w: 'F2' }, b: { l: 'F2' }, cond: { split: ['F1', 'F2'] }, sec: 'F', col: 2, ...at });
   return ['F1', 'F2', 'F3'];
 }
+// A best-of-three series (`series` = its code): game 1 on `day1`, games 2
+// and 3 on `day2` (game 2 flips home and away; game 3 only if they split).
+// Returns the ref to its winner.
+function addSeries(games, { key, code, label, a, b, day1, day2, order, col, site }) {
+  const at = site === 'home' ? { site: 'home' } : {};
+  const k = n => `${key}-G${n}`;
+  games.push({ key: k(1), code: `${code} G1`, label: `${label} (game 1)`, day: day1, order, a, b, series: code, sec: 'W', col, ...at });
+  games.push({ key: k(2), code: `${code} G2`, label: `${label} (game 2)`, day: day2, order, a: { w: k(1) }, b: { l: k(1) }, flip: k(1), series: code, sec: 'W', col, ...at });
+  games.push({ key: k(3), code: `${code} G3`, label: `${label} (game 3, if necessary)`, day: day2, order: order + 50, a: { w: k(2) }, b: { l: k(2) }, cond: { untilWins: 2, games: [k(1), k(2)] }, series: code, sec: 'W', col, ...at });
+  return { sw: code };
+}
+const ROUND_NAMES = ['Final', 'Semifinal', 'Quarterfinal'];
+const roundName = (fromEnd, ri) => ROUND_NAMES[fromEnd] || `Round ${ri + 1}`;
 
 // Single elimination. `entry[i]` is the round the (i+1)-th seed starts in
 // (1 = first round; 2 = a bye; 3 = a double bye ...). With no entry, the
 // field is padded to a power of two and the top seeds get the byes. Each
 // round pairs the best remaining slot (by the best seed that can reach it)
-// with the worst.
-export function singleElimTemplate({ teams, entry = null, finalSeries = 1 }) {
+// with the worst; with `reseed`, every round after the first pairs the best
+// seed left with the worst left instead. `best[r]` (1 or 3) and `sites[r]`
+// ('host' or 'home') set each round's games (r from 0; the last is the
+// final, which `finalSeries` 3 also makes a best of three).
+export function singleElimTemplate({ teams, entry = null, finalSeries = 1, best = [], sites = [], reseed = false }) {
   const N = teams;
   if (!entry) {
     const p = 2 ** Math.ceil(Math.log2(Math.max(2, N)));
     entry = Array.from({ length: N }, (_, i) => (i < p - N ? 2 : 1));
   }
-  const rounds = [];
+  // The rounds' pairings (refs filled in once the games exist).
+  const plan = [];
   let alive = [];
   for (let r = 1; r <= 12; r++) {
-    alive = [...alive, ...entry.map((e, i) => (e === r ? { ref: { seed: i }, top: i } : null)).filter(Boolean)].sort((x, y) => x.top - y.top);
+    const fresh = entry.map((e, i) => (e === r ? { ref: { seed: i }, top: i } : null)).filter(Boolean);
+    alive = [...alive, ...fresh].sort((x, y) => x.top - y.top);
     const later = entry.some(e => e > r);
     if (alive.length === 1 && !later) break;
-    if (alive.length < 2) { continue; }
+    if (alive.length < 2) continue;
+    if (reseed && plan.length && alive.some(x => !('seed' in x.ref))) {
+      const of = alive.map(x => x.ref);
+      alive = alive.map((x, i) => ({ ref: { rs: i + 1, of }, top: i }));
+    }
     const carry = alive.length % 2 ? [alive.shift()] : [];
-    const games = [];
-    for (let i = 0; i < alive.length / 2; i++) games.push([alive[i], alive[alive.length - 1 - i]]);
-    rounds.push(games);
-    alive = [...carry, ...games.map((pair, i) => ({ ref: { w: `R${rounds.length}-${i + 1}` }, top: Math.min(pair[0].top, pair[1].top) }))];
+    const pairs = [];
+    for (let i = 0; i < alive.length / 2; i++) pairs.push([alive[i], alive[alive.length - 1 - i]]);
+    plan.push(pairs);
+    alive = [...carry, ...pairs.map((pair, i) => ({ ref: { round: plan.length, i }, top: Math.min(pair[0].top, pair[1].top) }))];
   }
-  const R = rounds.length;
-  const names = ['Final', 'Semifinal', 'Quarterfinal'];
-  const days = roundDays(finalSeries === 3 ? R + 1 : R);
-  const games = [];
-  let final = [];
-  rounds.forEach((pairs, ri) => {
-    const fromEnd = R - 1 - ri;
+  const R = plan.length;
+  const bestOf = ri => (ri === R - 1 && finalSeries === 3 ? 3 : best[ri] === 3 ? 3 : 1);
+  const slots = plan.map((_, ri) => (bestOf(ri) === 3 ? 2 : 1));
+  const days = roundDays(slots.reduce((a, b) => a + b, 0));
+  const games = [], outRef = {}; // `${round}-${i}` -> the winner's ref
+  let final = [], d = 0;
+  // A placeholder { round, i } becomes the ref to that game's (series') winner.
+  const fix = ref => (ref.round ? outRef[`${ref.round}-${ref.i}`] : ref.rs ? { rs: ref.rs, of: ref.of.map(fix) } : ref);
+  plan.forEach((pairs, ri) => {
+    const fromEnd = R - 1 - ri, name = roundName(fromEnd, ri), site = sites[ri] === 'home' ? 'home' : null;
+    const day1 = days[d], day2 = days[d + slots[ri] - 1];
+    d += slots[ri];
     pairs.forEach(([x, y], i) => {
-      const key = `R${ri + 1}-${i + 1}`;
-      if (fromEnd === 0) { final = addFinal(games, x.ref, y.ref, days[days.length - 1], finalSeries); return; }
-      const name = names[fromEnd] || `Round ${ri + 1}`;
-      games.push({ key, code: fromEnd <= 2 ? `${['F', 'SF', 'QF'][fromEnd]}${pairs.length > 1 ? i + 1 : ''}` : `R${ri + 1}-${i + 1}`, label: name, day: days[ri], order: i + 1, a: x.ref, b: y.ref, sec: 'W', col: ri });
+      const a = fix(x.ref), b = fix(y.ref);
+      if (fromEnd === 0) { final = addFinal(games, a, b, day2, bestOf(ri), 'Championship', site); return; }
+      const key = `R${ri + 1}-${i + 1}`, code = fromEnd <= 2 ? `${['F', 'SF', 'QF'][fromEnd]}${pairs.length > 1 ? i + 1 : ''}` : key;
+      if (bestOf(ri) === 3) outRef[`${ri + 1}-${i}`] = addSeries(games, { key, code, label: name, a, b, day1, day2, order: ri * 10 + i + 1, col: ri, site });
+      else { games.push({ key, code, label: name, day: day1, order: ri * 10 + i + 1, a, b, sec: 'W', col: ri, ...(site ? { site } : {}) }); outRef[`${ri + 1}-${i}`] = { w: key }; }
     });
   });
-  return { teams: N, pools: [], games, final };
+  return { teams: N, pools: [], games, final, roundNames: plan.map((_, ri) => roundName(R - 1 - ri, ri)) };
 }
 
 // Double elimination (the field padded to a power of two with byes for the
@@ -350,7 +450,7 @@ export function doubleElimTemplate({ teams, ifNecessary = true }) {
   const max = Math.max(...games.filter(g => g.key !== 'IF').map(depth));
   const spread = Math.min(7, max) / max;
   for (const g of games) { const d = g.key === 'IF' ? max : depth(g); g.day = DAYS[Math.max(0, 6 - Math.round((max - d) * spread))]; g.order = g.key === 'IF' ? max + 1 : d; delete g._d; }
-  return { teams: N, pools: [], games, final: ifNecessary ? ['CH', 'IF'] : ['CH'] };
+  return { teams: N, pools: [], games, final: ifNecessary ? ['CH', 'IF'] : ['CH'], roundNames: [] };
 }
 // The standard bracket order of seeds (0-based) for a field of p.
 function seedOrder(p) {
@@ -366,12 +466,17 @@ function seedOrder(p) {
 //            B1 v A2); four pools send their winners (A v D, B v C);
 //            three pools send the winners and the best second-place team
 // `poolDays` is how many days the pool games take.
-export function poolPlayTemplate({ teams, pools = 2, advance = 'semis', poolDays = 2, finalSeries = 1 }) {
+// `best[r]` and `sites[r]` set the playoff rounds (semifinals, final) as in
+// singleElimTemplate.
+export function poolPlayTemplate({ teams, pools = 2, advance = 'semis', poolDays = 2, finalSeries = 1, best = [], sites = [] }) {
   const N = teams, P = Math.max(1, Math.min(pools, Math.floor(N / 2)));
   const letters = 'ABCDEFGH';
   const pl = Array.from({ length: P }, (_, i) => ({ key: letters[i], name: `Pool ${letters[i]}`, seeds: [] }));
   for (let s = 0; s < N; s++) { const row = Math.floor(s / P), i = s % P; pl[row % 2 ? P - 1 - i : i].seeds.push(s); }
-  const playoffDays = advance === 'final' ? (finalSeries === 3 ? 2 : 1) : (finalSeries === 3 ? 3 : 2);
+  const semisRound = !(advance === 'final' || P === 1);
+  const fs = finalSeries === 3 || best[semisRound ? 1 : 0] === 3 ? 3 : 1, ss = semisRound && best[0] === 3 ? 3 : 1;
+  const siteOf = r => (sites[r] === 'home' ? 'home' : null);
+  const playoffDays = (fs === 3 ? 2 : 1) + (semisRound ? (ss === 3 ? 2 : 1) : 0);
   const allDays = roundDays(poolDays + playoffDays);
   const games = [];
   for (const p of pl) {
@@ -385,16 +490,20 @@ export function poolPlayTemplate({ teams, pools = 2, advance = 'semis', poolDays
   let final = [];
   if (advance === 'final' || P === 1) {
     const [a, b] = P === 1 ? [{ pool: 'A', place: 1 }, { pool: 'A', place: 2 }] : P === 2 ? [{ pool: 'A', place: 1 }, { pool: 'B', place: 1 }] : [{ place: 1, rank: 1 }, { place: 1, rank: 2 }];
-    final = addFinal(games, a, b, playDays[playDays.length - 1], finalSeries);
+    final = addFinal(games, a, b, playDays[playDays.length - 1], fs, 'Championship', siteOf(0));
   } else {
     let semis;
     if (P === 2) semis = [[{ pool: 'A', place: 1 }, { pool: 'B', place: 2 }], [{ pool: 'B', place: 1 }, { pool: 'A', place: 2 }]];
     else if (P === 3) semis = [[{ place: 1, rank: 1 }, { place: 2, rank: 1 }], [{ place: 1, rank: 2 }, { place: 1, rank: 3 }]];
     else semis = [[{ pool: 'A', place: 1 }, { pool: 'D', place: 1 }], [{ pool: 'B', place: 1 }, { pool: 'C', place: 1 }]];
-    semis.forEach(([a, b], i) => games.push({ key: `SF${i + 1}`, code: `SF${i + 1}`, label: 'Semifinal', day: playDays[0], order: i + 1, a, b, sec: 'W', col: 0 }));
-    final = addFinal(games, { w: 'SF1' }, { w: 'SF2' }, playDays[playDays.length - 1], finalSeries);
+    const won = semis.map(([a, b], i) => {
+      if (ss === 3) return addSeries(games, { key: `SF${i + 1}`, code: `SF${i + 1}`, label: 'Semifinal', a, b, day1: playDays[0], day2: playDays[1], order: i + 1, col: 0, site: siteOf(0) });
+      games.push({ key: `SF${i + 1}`, code: `SF${i + 1}`, label: 'Semifinal', day: playDays[0], order: i + 1, a, b, sec: 'W', col: 0, ...(siteOf(0) ? { site: 'home' } : {}) });
+      return { w: `SF${i + 1}` };
+    });
+    final = addFinal(games, won[0], won[1], playDays[playDays.length - 1], fs, 'Championship', siteOf(1));
   }
-  return { teams: N, pools: pl, games, final };
+  return { teams: N, pools: pl, games, final, roundNames: semisRound ? ['Semifinal', 'Final'] : ['Final'] };
 }
 // A round robin (circle method): rounds of pairs.
 export function roundRobin(list) {

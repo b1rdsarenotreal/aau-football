@@ -164,8 +164,11 @@ unless the owner asks.
   format pick (Standings → Commissioner, Postseason) when they fit the
   conference. Picking one copies it into `settings.customBrackets`
   (format 'custom:<id>', size fixed to the bracket's teams); the event is
-  `kind: 'custom'` (pools, `final`, `flipOf`), drawn by
-  `customBracketView` as pool tables and day columns.
+  `kind: 'custom'` (pools, `final`, `flipOf`, `series`), drawn by
+  `customBracketView` as pool tables and day columns. A game marked for
+  the higher seed's home field (`node.homeField`) is hosted by that school
+  in `advanceEvent`; series winners and re-seeded places are resolved by
+  `js/custom-bracket.js` (Dec. 2026).
 
 ## Before every commit
 
